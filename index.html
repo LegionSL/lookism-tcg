@@ -1,6 +1,110 @@
 <!doctype html>
 <html lang="es">
 <head>
+<script src="supabase-config.js"></script>
+<script id="lkacct">
+/* ===== v0.48 · usuarios locales: cada usuario guarda su progreso por separado ===== */
+(function(){
+ var UK='lkacct_users',AK='lkacct_active',SK='lkacct_sb',st=window.localStorage;
+ var CFG=window.LK_SB||{},CLOUD=!!(CFG.url&&CFG.key);
+ function sess(){try{return JSON.parse(st.getItem(SK)||'null');}catch(e){return null;}}
+ function users(){try{return JSON.parse(st.getItem(UK)||'{}');}catch(e){return{};}}
+ var act=st.getItem(AK)||'';
+ if(CLOUD){var S0=sess();act=(S0&&S0.name)?S0.name:'';window.LKUSER=act;}
+ else{if(act&&!users()[act.toLowerCase()])act='';window.LKUSER=act?(users()[act.toLowerCase()].name):'';}
+ var P=Storage.prototype,g=P.getItem,s=P.setItem,r=P.removeItem;
+ function k(key){return(act&&typeof key==='string'&&key.indexOf('lookism_tcg_')===0)?'lkacct_u_'+act.toLowerCase()+'_'+key:key;}
+ P.getItem=function(key){return g.call(this,this===st?k(key):key);};
+ P.setItem=function(key,v){var r2=s.call(this,this===st?k(key):key,v);if(CLOUD&&act&&this===st&&typeof key==='string'&&key.indexOf('lookism_tcg_')===0){clearTimeout(pushT);pushT=setTimeout(function(){push();},2500);}return r2;};
+ P.removeItem=function(key){return r.call(this,this===st?k(key):key);};
+ var pushT=null,pulled=false;
+ function pref(){return 'lkacct_u_'+act.toLowerCase()+'_';}
+ function setStat(t){var e=document.getElementById('lkSt');if(e)e.textContent=t;}
+ function gather(){var o={},p=pref();for(var i=0;i<st.length;i++){var key=st.key(i);if(key.indexOf(p)===0&&key!==p+'sbts')o[key.slice(p.length)]=g.call(st,key);}return o;}
+ function applyFor(pre,d){Object.keys(d).forEach(function(kk){if(kk!=='_ts')s.call(st,pre+kk,d[kk]);});s.call(st,pre+'sbts',String(d._ts||0));}
+ function api(path,opt,retry){opt=opt||{};var S=sess();var h={'apikey':CFG.key,'Content-Type':'application/json'};if(opt.auth!==false&&S)h.Authorization='Bearer '+S.at;else h.Authorization='Bearer '+CFG.key;if(opt.prefer)h.Prefer=opt.prefer;
+  return fetch(CFG.url+path,{method:opt.method||'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined,keepalive:!!opt.keep}).then(function(r){
+   if(r.status===401&&S&&!retry&&opt.auth!==false){return refresh().then(function(){return api(path,opt,true);});}
+   return r.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){}if(!r.ok)throw new Error((j&&(j.msg||j.error_description||j.message||j.error))||('HTTP '+r.status));return j;});});}
+ function refresh(){var S=sess();if(!S)return Promise.reject(new Error('sin sesión'));return api('/auth/v1/token?grant_type=refresh_token',{method:'POST',auth:false,body:{refresh_token:S.rt}}).then(function(j){S.at=j.access_token;S.rt=j.refresh_token;st.setItem(SK,JSON.stringify(S));});}
+ function push(keep){if(!CLOUD||!act||!pulled)return Promise.resolve();var S=sess();if(!S)return Promise.resolve();var d=gather();d._ts=Date.now();setStat('☁️ guardando…');
+  return api('/rest/v1/profiles?on_conflict=id',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',keep:keep,body:{id:S.uid,username:act,data:d,updated_at:new Date().toISOString()}}).then(function(){s.call(st,pref()+'sbts',String(d._ts));setStat('☁️ guardado');}).catch(function(){setStat('⚠ sin guardar en la nube');});}
+ function startSync(){var S=sess();if(!S)return;setStat('☁️ sincronizando…');
+  api('/rest/v1/profiles?id=eq.'+S.uid+'&select=data').then(function(rows){var d=rows&&rows[0]&&rows[0].data;var lts=Number(g.call(st,pref()+'sbts')||0);
+   if(d&&(d._ts||0)>lts){applyFor(pref(),d);location.reload();return;}
+   pulled=true;if(!d||lts>(d._ts||0))push();else setStat('☁️ sincronizado');
+  }).catch(function(){setStat('⚠ sin conexión con la nube');setTimeout(startSync,15000);});}
+ function er(m){m=String(m||'');if(/Invalid login/i.test(m))return'Usuario o contraseña incorrectos.';if(/already registered|already been registered/i.test(m))return'Ese usuario ya existe.';if(/at least/i.test(m))return'La contraseña debe tener al menos 6 caracteres.';if(/rate limit|too many/i.test(m))return'Demasiados intentos. Espera unos minutos.';if(/Failed to fetch|NetworkError|Load failed/i.test(m))return'No hay conexión con el servidor.';return m;}
+ function cloudGo(n,p,mode,e){var key=n.toLowerCase(),email=key+'@lookism-tcg.com';e.textContent='Conectando…';
+  var q=mode==='new'?api('/auth/v1/signup',{method:'POST',auth:false,body:{email:email,password:p,data:{username:n}}}):api('/auth/v1/token?grant_type=password',{method:'POST',auth:false,body:{email:email,password:p}});
+  q.then(function(j){
+   if(!j||!j.access_token)throw new Error('Falta desactivar "Confirm email" en Supabase (ver instrucciones).');
+   var uid=j.user&&j.user.id,nm=(j.user&&j.user.user_metadata&&j.user.user_metadata.username)||n;
+   st.setItem(SK,JSON.stringify({at:j.access_token,rt:j.refresh_token,uid:uid,name:nm}));
+   return api('/rest/v1/profiles?id=eq.'+uid+'&select=data').then(function(rows){var d=rows&&rows[0]&&rows[0].data;var pre='lkacct_u_'+nm.toLowerCase()+'_';var lts=Number(g.call(st,pre+'sbts')||0);
+    if(d&&(d._ts||0)>lts)applyFor(pre,d);else if(!d&&mode==='new'&&g.call(st,pre+'lookism_tcg_coins_g1_v08')===null)s.call(st,pre+'lookism_tcg_coins_g1_v08','1000');
+    location.reload();});
+  }).catch(function(x){e.textContent=er(x.message);});}
+ document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&pushT){clearTimeout(pushT);pushT=null;push(true);}});
+ function hash(t){
+  if(window.crypto&&crypto.subtle&&window.TextEncoder){return crypto.subtle.digest('SHA-256',new TextEncoder().encode('lkTCG|'+t)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return('0'+x.toString(16)).slice(-2);}).join('');});}
+  var h=5381;t='lkTCG|'+t;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return Promise.resolve('x'+h);
+ }
+ function enter(name){st.setItem(AK,name);location.reload();}
+ window.lkLogout=function(){if(CLOUD){var go=function(){st.removeItem(SK);location.reload();};clearTimeout(pushT);push(true).then(go);setTimeout(go,4000);}else{st.removeItem(AK);location.reload();}};
+ function ui(){
+  var css=document.createElement('style');
+  css.textContent='#lkLogin{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(circle at 50% 20%,#2a1a5e,#0b1022 70%);display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif;color:#fff}'+
+  '#lkLogin .bx{width:100%;max-width:380px;background:#141a33;border:1px solid #6a5ad8;border-radius:18px;padding:22px;box-shadow:0 10px 40px #000a}'+
+  '#lkLogin h1{margin:0 0 4px;font-size:22px;text-align:center}#lkLogin p{margin:0 0 14px;text-align:center;color:#aab;font-size:13px}'+
+  '#lkLogin .tb{display:flex;gap:6px;margin-bottom:12px}#lkLogin .tb button{flex:1;padding:10px;border-radius:10px;border:1px solid #4a4a8a;background:#1d2547;color:#fff;font-weight:800}'+
+  '#lkLogin .tb button.on{background:#6a5ad8}#lkLogin input{width:100%;box-sizing:border-box;padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid #4a4a8a;background:#0b1022;color:#fff;font-size:16px}'+
+  '#lkLogin .go{width:100%;padding:13px;border-radius:12px;border:0;background:linear-gradient(135deg,#ffcf4a,#ff8a3a);color:#201000;font-weight:900;font-size:15px}'+
+  '#lkLogin .er{color:#ff8a8a;font-size:13px;min-height:18px;text-align:center;margin-bottom:6px}#lkLogin small{display:block;margin-top:12px;color:#889;text-align:center;font-size:11px}'+
+  '#lkUser{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:6px 10px;font:700 12px system-ui,sans-serif;color:#dfe}#lkUser button{padding:5px 10px;border-radius:999px;border:1px solid #ffffff55;background:#ffffff18;color:#fff;font-weight:800;font-size:11px}';
+  document.head.appendChild(css);
+  if(act){
+   var bar=document.createElement('div');bar.id='lkUser';bar.innerHTML='<span>👤 '+window.LKUSER.replace(/[<>&]/g,'')+'</span><span id="lkSt" style="opacity:.8;font-weight:600"></span><button onclick="lkLogout()">Cerrar sesión</button>';
+   var t=document.querySelector('.tabs');if(t&&t.parentNode)t.parentNode.insertBefore(bar,t);else document.body.insertBefore(bar,document.body.firstChild);
+   if(CLOUD)startSync();
+   return;
+  }
+  var o=document.createElement('div');o.id='lkLogin';
+  o.innerHTML='<div class="bx"><h1>LOOKISM TCG</h1><p>Crea tu usuario o entra con el que ya tienes. Empiezas sin cartas: consíguelas abriendo sobres.</p>'+
+  '<div class="tb"><button id="lkTabIn" class="on">Entrar</button><button id="lkTabNew">Crear usuario</button></div>'+
+  '<input id="lkName" placeholder="Nombre de usuario" maxlength="16" autocomplete="username"><input id="lkPass" type="password" placeholder="Contraseña (mín. '+(CLOUD?6:4)+' caracteres)" autocomplete="current-password">'+
+  '<input id="lkPass2" type="password" placeholder="Repite la contraseña" style="display:none" autocomplete="new-password"><div class="er" id="lkErr"></div><button class="go" id="lkGo">ENTRAR</button>'+
+  '<small>'+(CLOUD?'Tu progreso se guarda en la nube: puedes entrar desde cualquier dispositivo.':'Tu progreso se guarda en este dispositivo y navegador, con tu usuario.')+'</small></div>';
+  document.body.appendChild(o);
+  var mode='in',$=function(i){return document.getElementById(i);};
+  function setMode(m){mode=m;$('lkTabIn').className=m==='in'?'on':'';$('lkTabNew').className=m==='new'?'on':'';$('lkPass2').style.display=m==='new'?'block':'none';$('lkGo').textContent=m==='in'?'ENTRAR':'CREAR USUARIO';$('lkErr').textContent='';}
+  $('lkTabIn').onclick=function(){setMode('in');};$('lkTabNew').onclick=function(){setMode('new');};
+  $('lkGo').onclick=function(){
+   var n=$('lkName').value.trim(),p=$('lkPass').value,e=$('lkErr'),key=n.toLowerCase(),U=users();
+   if(CLOUD){if(!/^[A-Za-z0-9_.-]{3,16}$/.test(n)){e.textContent='El nombre debe tener 3 a 16 caracteres: letras sin tilde, números, punto, guion o guion bajo.';return;}
+    if(p.length<6){e.textContent='La contraseña debe tener al menos 6 caracteres.';return;}
+    if(mode==='new'&&p!==$('lkPass2').value){e.textContent='Las contraseñas no coinciden.';return;}
+    cloudGo(n,p,mode,e);return;}
+   if(!/^[A-Za-z0-9ÁÉÍÓÚáéíóúÑñ _.-]{3,16}$/.test(n)){e.textContent='El nombre debe tener 3 a 16 letras, números o espacios.';return;}
+   if(p.length<4){e.textContent='La contraseña debe tener al menos 4 caracteres.';return;}
+   hash(key+'|'+p).then(function(h){
+    if(mode==='new'){
+     if(U[key]){e.textContent='Ese usuario ya existe en este dispositivo.';return;}
+     if(p!==$('lkPass2').value){e.textContent='Las contraseñas no coinciden.';return;}
+     U[key]={name:n,h:h,t:Date.now()};st.setItem(UK,JSON.stringify(U));
+     s.call(st,'lkacct_u_'+key+'_lookism_tcg_coins_g1_v08','1000'); /* monedas iniciales */
+     enter(n.toLowerCase()===key?n:n);
+    }else{
+     if(!U[key]||U[key].h!==h){e.textContent='Usuario o contraseña incorrectos.';return;}
+     enter(U[key].name);
+    }
+   });
+  };
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ui);else ui();
+})();
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071225">
@@ -474,7 +578,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.47 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.48 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -1098,9 +1202,7 @@ if($('endTurnFloat'))$('endTurnFloat').onclick=endPlayerTurn;
 (function initLookismTestMode(){
   try {
     const testInventory = {};
-    for (const card of cards) testInventory[card.id] = 2;
-    inventory = testInventory;
-    localStorage.setItem(KEY, JSON.stringify(testInventory));
+    /* v0.48: sin cartas gratis */
     // En pruebas no se consumen monedas ni se depende de abrir sobres.
     if (typeof totals === 'function') totals();
     if (typeof renderCollection === 'function') renderCollection();
@@ -1109,9 +1211,9 @@ if($('endTurnFloat'))$('endTurnFloat').onclick=endPlayerTurn;
     const selector = document.getElementById('battleDeck');
     if (selector) selector.innerHTML = '<option value="">Preparar manualmente / sin mazo</option>' + savedDecks.map((d,i)=>`<option value="${i}">${escapeDeckText(d.name)}</option>`).join('');
     const note = document.querySelector('#decksView .panel p');
-    if (note) note.textContent = 'MODO DE PRUEBAS: todas las cartas están disponibles. Construye mazos de 20 cartas, con un máximo de 2 copias por carta, y guárdalos para seleccionarlos en el campo de batalla.';
+    if (note) note.textContent = 'Construye mazos de 20 cartas, con un máximo de 2 copias por carta, y guárdalos para seleccionarlos en el campo de batalla.';
     const empty = document.getElementById('empty');
-    if (empty) empty.textContent = 'Modo de pruebas: todas las cartas de la expansión están desbloqueadas.';
+    if (empty) empty.textContent = 'Aún no tienes cartas. Abre sobres en la Tienda para conseguirlas.';
   } catch (err) {
     console.error('No se pudo inicializar el modo de pruebas LOOKISM TCG:', err);
   }
@@ -1877,7 +1979,7 @@ ST_VIEWS.push('onlineView');
  +'<div class="ol-box"><b>Unirse a una sala</b><input id="olCode" maxlength="6" placeholder="CÓDIGO" autocapitalize="characters"><label>Tu mazo</label><select id="olDeck"></select><button class="action primary" id="olJoin">UNIRSE</button><div id="olGuestInfo" class="ol-info"></div></div>';
  mv.parentNode.insertBefore(v,mv.nextSibling);
  const g=document.createElement('div');g.id='olG';document.body.appendChild(g);})();
-function olDecks(){const sel=document.getElementById('olDeck');sel.innerHTML=savedDecks.map((d,i)=>'<option value="s'+i+'">Mi mazo: '+escapeDeckText(d.name)+'</option>').join('')+AI_DECKS.map(d=>'<option value="a'+d.id+'">Predeterminado: '+d.n+'</option>').join('');}
+function olDecks(){const sel=document.getElementById('olDeck');sel.innerHTML=savedDecks.map((d,i)=>'<option value="s'+i+'">Mi mazo: '+escapeDeckText(d.name)+'</option>').join('');}
 function olDeckIds(v){if(v[0]==='s'){const d=savedDecks[Number(v.slice(1))];const ids=[];Object.keys(d.cards||{}).forEach(id=>{for(let k=0;k<d.cards[id];k++)ids.push(id);});return{name:d.name,ids};}const d=AI_DECKS.find(x=>x.id===v.slice(1));return{name:d.n,ids:d.start.concat(d.deck)};}
 function olShow(){stShow('onlineView');document.body.classList.remove('battle-mode');olDecks();document.getElementById('olHostInfo').textContent='';document.getElementById('olGuestInfo').textContent='';}
 document.getElementById('modeOnline').disabled=false;(function(){const s=document.querySelector('#modeOnline .soon');if(s)s.textContent='PRUEBA';document.querySelector('#modeOnline small').textContent='Combate entre dos jugadores por código (prueba).';})();
@@ -1968,7 +2070,7 @@ function olSupport(h,m){const id=h[m.h],c=battleCard(id),x=XD[id];if(!c||!x||!x.
 let OLS=null,OLP=null;
 document.getElementById('olJoin').onclick=()=>{olLeave();const code=document.getElementById('olCode').value.trim().toUpperCase(),mode=document.getElementById('olMode').value;if(code.length<4)return olInfoG('Escribe el código de la sala.');
  const deck=olDeckIds(document.getElementById('olDeck').value);OL.role='guest';olInfoG('Conectando…');let ok=false;
- olOpen('guest',code,mode,m=>olGuestMsg(m),()=>{OL.net.send({t:'join',name:'Invitado',deck});setTimeout(()=>{if(!ok)olInfoG('No se encontró la sala. Revisa el código o que el anfitrión la haya creado.');},mode==='local'?2500:9000);},()=>olGuestLost());
+ olOpen('guest',code,mode,m=>olGuestMsg(m),()=>{OL.net.send({t:'join',name:(window.LKUSER||'Invitado'),deck});setTimeout(()=>{if(!ok)olInfoG('No se encontró la sala. Revisa el código o que el anfitrión la haya creado.');},mode==='local'?2500:9000);},()=>olGuestLost());
  OL._ok=()=>{ok=true;};};
 function olInfoG(t){const e=document.getElementById('olGuestInfo');if(e)e.innerHTML=t;}
 function olGuestLost(){OLS&&(OLS.over='lost');olGRender();}
@@ -2097,7 +2199,7 @@ const OL_VER='0.47';
 OL.seq=0;
 const _olSnap45=olSnap;
 olSnap=function(){const s=_olSnap45();s.v=OL_VER;s.seq=++OL.seq;s.hr=battleState.round;return s;};
-function olSyncEl(){let e=document.getElementById('olSync');if(!e){e=document.createElement('div');e.id='olSync';e.style.cssText='position:fixed;left:12px;bottom:68px;z-index:99999;font:600 10px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:3px 7px;border-radius:8px;pointer-events:none;max-width:70vw';document.body.appendChild(e);}return e;}
+function olSyncEl(){let e=document.getElementById('olSync');if(!e){e=document.createElement('div');e.id='olSync';e.style.cssText='position:fixed;left:6px;bottom:4px;z-index:99999;font:600 10px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:3px 7px;border-radius:8px;pointer-events:none;max-width:70vw';document.body.appendChild(e);}return e;}
 function olSyncUpd(){try{const on=window.OL&&((OL.role==='host'&&OL.inGame)||OL.guestUI);const e=olSyncEl();if(!on){e.style.display='none';return;}e.style.display='block';
  if(OL.guestUI){const age=OL.lastSnap?Math.round((Date.now()-OL.lastSnap)/1000):null;const warn=OL.verMis?' · ⚠ versión distinta del anfitrión':'';const lost=age!==null&&age>6;
   e.style.background=(lost||OL.verMis)?'rgba(190,30,30,.85)':'rgba(0,0,0,.55)';e.textContent='INVITADO v'+OL_VER+' · sync #'+(OL.lastSeq||0)+' · ronda '+(battleState.round||1)+(lost?' · ⚠ sin señal '+age+'s':'')+warn;}
@@ -2108,6 +2210,22 @@ olGuestMsg=function(m){if(m&&m.t==='snap'){OL.lastSnap=Date.now();OL.lastSeq=m.s
 /* latido del anfitrión: reenvía el estado y repinta aunque la pestaña estuviera dormida */
 setInterval(()=>{try{if(OL.role==='host'&&OL.inGame&&OL.net&&G&&battleState.started){olSend();}olSyncUpd();}catch(e){}},1500);
 document.addEventListener('visibilitychange',()=>{try{if(document.visibilityState==='visible'){if(OL.role==='host'&&OL.inGame&&G){try{renderBattleField();renderEnergyPool();updateTurnLabel();}catch(e){}olSend();}olSyncUpd();}}catch(e){}});
+
+/* ---- v0.48: luchador activo aleatorio al elegir mazo ---- */
+function autoActive(){try{
+ if(battleState.started||(window.OL&&OL.guestUI))return;
+ const sel=$('battleDeck');if(!sel||sel.value==='')return;const d=savedDecks[Number(sel.value)];if(!d)return;
+ let pool=[],alt=[];
+ for(const [id,n] of Object.entries(d.cards||{})){const c=deckCard(id);if(!c||c.type==='Apoyo'||STAGE[c.type]!==0)continue;for(let k=0;k<n;k++){(c.type==='Básica'?pool:alt).push(id);}}
+ if(!pool.length)pool=alt;if(!pool.length)return;
+ battlePlaced=[pool[Math.floor(Math.random()*pool.length)]];
+ renderBattleField();renderBattleHand();
+ const c=deckCard(battlePlaced[0]);setBattleMessage('Se colocó '+c.name+' como luchador activo (al azar). Puedes tocarlo para cambiarlo o añadir banca.');
+}catch(e){}}
+(function(){const s=document.getElementById('battleDeck');if(s)s.addEventListener('change',autoActive);
+ const lb=document.getElementById('loadBattle');if(lb){const f=lb.onclick;lb.onclick=function(){const r=f&&f.apply(this,arguments);autoActive();return r;};}})();
+const _ss46=startStory;startStory=function(m){const r=_ss46.apply(this,arguments);autoActive();return r;};
+const _ohg46=olHostGo;olHostGo=function(){const r=_ohg46.apply(this,arguments);autoActive();return r;};
 
 </script>
 <style id="ui42">
@@ -2317,7 +2435,6 @@ body.ol-guest #startTestBattle,body.ol-guest #battleBack,body.ol-guest #loadBatt
 body.battle-started:not(.battle-fullscreen) #battleView #myEnergyPool{position:relative!important;right:auto!important;bottom:auto!important;width:min(96%,390px)!important;max-height:none!important;min-height:52px!important;flex-direction:row!important;flex-wrap:wrap;justify-content:center!important;padding:6px 12px!important;margin:6px auto!important;border-radius:999px!important;overflow:visible!important;z-index:5!important}
 body.battle-started:not(.battle-fullscreen) #battleView #myEnergyPool .energy-help{display:block!important}
 /* v0.47: evitar la insignia "Powered by Netlify" (abajo a la derecha) */
-body.battle-mode #battleMaximizeFloat{right:auto!important;left:12px!important}
 body{padding-bottom:max(90px,env(safe-area-inset-bottom))}
 
 </style>
