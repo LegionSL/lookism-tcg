@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.55 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.56 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -2326,6 +2326,10 @@ olIntent=function(m){
 /* al salir de una partida se sale también de la pantalla maximizada (antes quedaba sin botones) */
 const _cbf49=clearBattleField;
 clearBattleField=function(){const r=_cbf49.apply(this,arguments);try{if(document.body.classList.contains('battle-fullscreen'))setBattleFullscreen(false);}catch(e){}return r;};
+
+/* v0.56: los botones de fin de turno se enlazaban a la función ORIGINAL (no a la del invitado online):
+   el invitado terminaba el turno solo en su pantalla y el anfitrión nunca recibía la orden */
+try{['endPlayerTurn','endTurnFloat'].forEach(id=>{const b=document.getElementById(id);if(b)b.onclick=()=>endPlayerTurn();});}catch(e){}
 
 </script>
 <script>
