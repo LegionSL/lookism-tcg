@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.57 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.58 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -2214,7 +2214,7 @@ const _rbf44=renderBattleField;
 renderBattleField=function(){const r=_rbf44.apply(this,arguments);try{if(window.OL&&((OL.role==='host'&&OL.inGame)||OL.guestUI)&&G){const e=document.getElementById('olTurnTag');if(e){const mine=battleState.current==='player'&&!G.over;e.className='ol-turn '+(mine?'on':'wait');e.textContent=G.over?'Partida terminada':mine?'🟢 TU TURNO':'⏳ Esperando al otro jugador…';}}}catch(e){}return r;};
 
 /* ---- v0.47: sincronía visible, latido y versión ---- */
-const OL_VER='0.47';
+const OL_VER='0.58';
 OL.seq=0;
 const _olSnap45=olSnap;
 olSnap=function(){const s=_olSnap45();s.v=OL_VER;s.seq=++OL.seq;s.hr=battleState.round;return s;};
