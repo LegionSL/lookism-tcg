@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.56 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.57 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -2330,6 +2330,75 @@ clearBattleField=function(){const r=_cbf49.apply(this,arguments);try{if(document
 /* v0.56: los botones de fin de turno se enlazaban a la función ORIGINAL (no a la del invitado online):
    el invitado terminaba el turno solo en su pantalla y el anfitrión nunca recibía la orden */
 try{['endPlayerTurn','endTurnFloat'].forEach(id=>{const b=document.getElementById(id);if(b)b.onclick=()=>endPlayerTurn();});}catch(e){}
+
+/* ===== v0.57 · online: invitado con 1 activo, dominios de su mazo, anuncios y confirmación de Apoyo ===== */
+/* 1) dominios del mazo del invitado + un único Básico activo al empezar */
+const _odi50=olDeckIds;
+olDeckIds=function(v){const r=_odi50.apply(this,arguments);if(v[0]==='s'){const d=savedDecks[Number(v.slice(1))];if(d&&d.domains)r.domains=d.domains.slice();}return r;};
+const _ohm50=olHostMsg;
+olHostMsg=function(m){const r=_ohm50.apply(this,arguments);
+ if(m&&m.t==='join'&&OL.preset&&m.deck){const p=OL.preset,ids=m.deck.ids||[];
+  const isF=id=>{const c=battleCard(id);return c&&c.type!=='Apoyo'&&STAGE[c.type]===0;};
+  const basics=ids.filter(id=>{const c=battleCard(id);return c&&c.type==='Básica';});const pool=basics.length?basics:ids.filter(isF);
+  if(pool.length){const pick=pool[Math.floor(Math.random()*pool.length)];const rest=ids.slice();rest.splice(rest.indexOf(pick),1);p.start=[pick];p.deck=rest;}
+  const dd=(m.deck.domains||[]).filter(d=>DOMS.includes(d));if(dd.length)p.dom=dd;}
+ return r;};
+const _are50=addRandomEnergy;
+addRandomEnergy=function(s,i){let l=null;
+ if(s==='o'&&window.OL&&OL.inGame&&OL.preset&&OL.preset.dom&&OL.preset.dom.length)l=OL.preset.dom;
+ else if(s==='p'&&battleState.playerDomains&&battleState.playerDomains.length&&window.OL&&OL.inGame)l=battleState.playerDomains;
+ if(!l)return _are50.apply(this,arguments);const d=rnd(l);attach(s,i,d);return d;};
+
+/* 2) anuncios de jugadas (host: genera y muestra; invitado: los recibe en la instantánea) */
+const EVLB={sup:'APOYO',abil:'HABILIDAD',atk:'ATAQUE',ret:'RETIRADA',evo:'EVOLUCIÓN'};
+let EVQ=[],EVBUSY=false,EVLAST=null;
+function olEvShow(e,viewer){EVQ.push({e,viewer});olEvPump();}
+function olEvPump(){if(EVBUSY||!EVQ.length)return;EVBUSY=true;const {e,viewer}=EVQ.shift();
+ try{if(e.k==='turn')ai41Banner({kicker:'RONDA '+e.r,title:e.t,sub:'',ids:[],cls:'turn'});else ai41Banner({kicker:(e.by===viewer?'TÚ · ':'RIVAL · ')+(EVLB[e.k]||''),title:e.t,sub:e.s||'',ids:e.ids||[],cls:e.k==='atk'?'atk':''});}catch(x){}
+ setTimeout(()=>{try{ai41Hide();}catch(x){}EVBUSY=false;olEvPump();},1500);}
+function olEv(o){if(!(window.OL&&OL.inGame&&OL.role==='host'&&G&&!OL.guestUI))return;
+ const e=Object.assign({n:(G.olEvN=(G.olEvN||0)+1)},o);(G.olEvs=G.olEvs||[]).push(e);if(G.olEvs.length>8)G.olEvs.shift();
+ if(e.by==='g'||e.k==='atk')olEvShow(e,'h');}
+const _osn50=olSnap;olSnap=function(){const s=_osn50.apply(this,arguments);s.ev=(G.olEvs||[]).slice(-6);return s;};
+const _omi50=olMirrorInit;olMirrorInit=function(){EVLAST=null;EVQ=[];return _omi50.apply(this,arguments);};
+const _om50=olMirror;
+olMirror=function(s){const was=battleState.current==='player';const r=_om50.apply(this,arguments);
+ try{const ev=s.ev||[];if(EVLAST===null)EVLAST=ev.length?ev[ev.length-1].n:0;
+  else ev.forEach(e=>{if(e.n>EVLAST){EVLAST=e.n;olEvShow(e,'g');}});
+  if(s.myTurn&&!was&&!s.over)olEvShow({k:'turn',t:'TU TURNO',r:s.round},'g');else if(!s.myTurn&&was&&!s.over)olEvShow({k:'turn',t:'TURNO DEL RIVAL',r:s.round},'g');}catch(x){}
+ return r;};
+const okHost=()=>window.OL&&OL.inGame&&OL.role==='host'&&!OL.guestUI&&G;
+const _psc50=playSupportCard;
+playSupportCard=function(idx,c){if(!okHost())return _psc50.apply(this,arguments);const b=G.t.support;const r=_psc50.apply(this,arguments);
+ if(!b&&G.t.support)olEv({by:'h',k:'sup',t:c.name,s:(XD[c.id]&&XD[c.id].t)||'',ids:[c.id]});return r;};
+const _ua50=useAbility;
+useAbility=function(i){if(!okHost())return _ua50.apply(this,arguments);const c=CC('p',i),ab=c&&XD[c.id]&&XD[c.id].ab;
+ if(c&&ab)olEv({by:'h',k:'abil',t:c.name+' · '+ab.n,s:'',ids:[c.id]});return _ua50.apply(this,arguments);};
+const _da50=doAttack;
+doAttack=function(s,k,ti){if(okHost()){try{const c=CC(s,0),at=XD[c.id].a[k];olEv({by:s==='p'?'h':'g',k:'atk',t:c.name+' usa '+at.n,s:at.d?at.d+' de daño':'',ids:[c.id]});}catch(x){}}
+ return _da50.apply(this,arguments);};
+const _oi50=olIntent;
+olIntent=function(m){let pre=null;
+ try{if(G&&m){const h=ensureOHand();pre={sup:!!G.t.support,ret:!!G.t.retreat,ab:Object.keys(G.olAbused||{}).length,id:(m.k==='sup'||m.k==='evo')?h[m.h]:null,a0:CC('o',0)&&CC('o',0).name,sl:m.slot};}}catch(x){}
+ const r=_oi50.apply(this,arguments);
+ try{if(pre&&G&&!G.over){
+  if(m.k==='sup'&&!pre.sup&&G.t.support){const c=battleCard(pre.id);if(c)olEv({by:'g',k:'sup',t:c.name,s:(XD[pre.id]&&XD[pre.id].t)||'',ids:[pre.id]});}
+  else if(m.k==='retreat'&&!pre.ret&&G.t.retreat)olEv({by:'g',k:'ret',t:'Pone al frente a '+(CC('o',0)?CC('o',0).name:''),s:'Retira a '+pre.a0,ids:CC('o',0)?[CC('o',0).id]:[]});
+  else if(m.k==='ability'&&Object.keys(G.olAbused||{}).length>pre.ab){const c=CC('o',pre.sl),ab=c&&XD[c.id]&&XD[c.id].ab;if(c&&ab)olEv({by:'g',k:'abil',t:c.name+' · '+ab.n,s:'',ids:[c.id]});}
+  else if(m.k==='evo'&&pre.id&&PL('o')[pre.sl]===pre.id){const c=battleCard(pre.id);olEv({by:'g',k:'evo',t:c.name,s:'Evoluciona a '+pre.a0,ids:[pre.id]});}}}catch(x){}
+ return r;};
+
+/* 3) invitado: hoja de confirmación antes de jugar un Apoyo (igual que el anfitrión) */
+const _php50=playHandCard;
+playHandCard=function(idx){
+ if(window.OL&&OL.guestUI&&G&&!G.over&&!G.pick&&battleState.current==='player'){const c=battleCard(battleState.playerHand[idx]);
+  if(c&&c.type==='Apoyo'){const x=XD[c.id]||{};let blk='';
+   if(G.t.support)blk='Ya jugaste un Apoyo este turno';else if(G.s.p.noSupport)blk='El rival te impide jugar Apoyos este turno';
+   else if(x.s==='heal30'){if(G.s.p.noHeal)blk='El rival te impide curarte este turno';else if(!G.d.p.some((d,i)=>PL('p')[i]&&d>0))blk='Ninguno de tus luchadores está dañado';}
+   const el=$('g29sheet');
+   el.innerHTML=`<div class="sh-head"><img src="${c.image}"><div><h4>${c.name} <small>Apoyo</small></h4><div>${x.t||''}</div></div><button class="sh-x" id="g29x">✕</button></div><div class="sh-ab"><button class="action primary" id="g35play" ${blk?'disabled':''}>JUGAR APOYO</button>${blk?'<small> '+blk+'</small>':'<small> Solo 1 Apoyo por turno</small>'}</div>`;
+   el.classList.add('show');$('g29x').onclick=closeSheet;$('g35play').onclick=()=>{closeSheet();_php50(idx);};return;}}
+ return _php50.apply(this,arguments);};
 
 </script>
 <script>
