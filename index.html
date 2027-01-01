@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.58 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.59 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -2700,6 +2700,12 @@ body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock{display:grid;po
 body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock #g53atk,body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock #g53end{display:none}
 body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock #g53sur{display:none}
 
+/* v0.59: carta ampliada con X */
+#cardPressPreview.show{pointer-events:auto!important;flex-direction:column;gap:14px;background:rgba(5,10,24,.72)}
+#cardPressPreview #cpvX{width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:#1b2a4e;color:#fff;font-size:24px;font-weight:900;line-height:1;cursor:pointer;box-shadow:0 6px 18px #000a;flex:none}
+#cardPressPreview .preview-hint{position:static!important;left:auto;right:auto;bottom:auto}
+#cardPressPreview img{max-height:74dvh!important}
+
 </style>
 <script>
 /* ===== v0.42 · efectos de interfaz ===== */
@@ -2858,13 +2864,25 @@ body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock #g53sur{display
  css.textContent+='#cardPressPreview{z-index:200000!important}[data-cid] img{-webkit-touch-callout:none;-webkit-user-drag:none}[data-cid]{cursor:zoom-in}';
  const _ch=cardHTML;cardHTML=function(c,q){return _ch.apply(this,arguments).replace('<article class="card','<article data-cid="'+c.id+'" class="card');};
  let hT=null,hOn=false,hx=0,hy=0;
- function hEnd(){clearTimeout(hT);hT=null;if(hOn){hOn=false;try{hideCardPreview();}catch(e){}}}
+ function hEnd(){clearTimeout(hT);hT=null;hOn=false;}
  document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('[data-cid]');if(!el||e.target.closest('button'))return;if(el.closest('#battleView'))return;hx=e.clientX;hy=e.clientY;clearTimeout(hT);
-  hT=setTimeout(()=>{hT=null;hOn=true;try{showCardPreview(el.dataset.cid);}catch(x){}},220);},true);
+  hT=setTimeout(()=>{hT=null;hOn=true;try{showCardPreview(el.dataset.cid);}catch(x){}},350);},true);
  document.addEventListener('pointermove',e=>{if(hT&&Math.hypot(e.clientX-hx,e.clientY-hy)>12){clearTimeout(hT);hT=null;}},true);
  ['pointerup','pointercancel'].forEach(k=>document.addEventListener(k,hEnd,true));
  document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('[data-cid]'))e.preventDefault();},true);
- document.addEventListener('scroll',hEnd,true);
+ document.addEventListener('scroll',()=>{clearTimeout(hT);hT=null;},true);
+ /* v0.59: la carta ampliada se queda hasta pulsar la X (ya no depende de soltar el dedo) */
+ (function(){const box=document.getElementById('cardPressPreview');if(!box)return;
+  const hint=box.querySelector('.preview-hint');if(hint)hint.textContent='TOCA LA X PARA VOLVER';
+  const x=document.createElement('button');x.id='cpvX';x.type='button';x.setAttribute('aria-label','Cerrar');x.textContent='✕';box.insertBefore(x,box.firstChild);
+  const close=()=>{box.classList.remove('show');box.setAttribute('aria-hidden','true');};
+  x.addEventListener('click',e=>{e.stopPropagation();close();});
+  box.addEventListener('click',e=>{if(e.target===box)close();});
+  ['pointerdown','pointerup','touchstart','touchend'].forEach(k=>box.addEventListener(k,e=>e.stopPropagation()));
+  hideCardPreview=function(){};            /* las llamadas antiguas "al soltar" ya no cierran */
+  const _scp=showCardPreview;showCardPreview=function(id){_scp.apply(this,arguments);try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}};
+  window.closeCardPreview=close;
+ })();
 })();
 
 </script>
