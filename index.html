@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.59 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.60 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -2214,7 +2214,7 @@ const _rbf44=renderBattleField;
 renderBattleField=function(){const r=_rbf44.apply(this,arguments);try{if(window.OL&&((OL.role==='host'&&OL.inGame)||OL.guestUI)&&G){const e=document.getElementById('olTurnTag');if(e){const mine=battleState.current==='player'&&!G.over;e.className='ol-turn '+(mine?'on':'wait');e.textContent=G.over?'Partida terminada':mine?'🟢 TU TURNO':'⏳ Esperando al otro jugador…';}}}catch(e){}return r;};
 
 /* ---- v0.47: sincronía visible, latido y versión ---- */
-const OL_VER='0.58';
+const OL_VER='0.60';
 OL.seq=0;
 const _olSnap45=olSnap;
 olSnap=function(){const s=_olSnap45();s.v=OL_VER;s.seq=++OL.seq;s.hr=battleState.round;return s;};
@@ -2399,6 +2399,76 @@ playHandCard=function(idx){
    el.innerHTML=`<div class="sh-head"><img src="${c.image}"><div><h4>${c.name} <small>Apoyo</small></h4><div>${x.t||''}</div></div><button class="sh-x" id="g29x">✕</button></div><div class="sh-ab"><button class="action primary" id="g35play" ${blk?'disabled':''}>JUGAR APOYO</button>${blk?'<small> '+blk+'</small>':'<small> Solo 1 Apoyo por turno</small>'}</div>`;
    el.classList.add('show');$('g29x').onclick=closeSheet;$('g35play').onclick=()=>{closeSheet();_php50(idx);};return;}}
  return _php50.apply(this,arguments);};
+
+/* ===== v0.60 · online: mismas reglas que offline (relevo tras KO, habilidades completas, validaciones) ===== */
+const olHost=()=>!!(window.OL&&OL.inGame&&OL.role==='host'&&OL.net&&G&&!OL.guestUI);
+/* 1) el invitado ELIGE quién pasa al frente cuando le noquean al activo (antes se elegía solo) */
+const _apf51=aiPickFront;
+aiPickFront=function(){return olHost()?0:_apf51.apply(this,arguments);};
+const _rk51=resolveKOs;
+resolveKOs=function(cb){
+ if(!olHost()||G.over)return _rk51.apply(this,arguments);
+ const guestKO=curHp('o',0)<=0&&PL('o').length>=3;
+ if(!guestKO)return _rk51.apply(this,arguments);
+ return _rk51.call(this,()=>{
+  if(G.over||PL('o').length<2){cb&&cb();return;}
+  const pend={cb,busy:G.busy};G.promoteO=pend;G.busy=true;
+  try{msg('Esperando a que el rival elija quién pasa al frente…');toast('Esperando al rival…',2200);}catch(e){}
+  renderBattleField();olSend();
+  pend.tm=setTimeout(()=>olPromoteDo(0),25000);});};
+function olPromoteDo(j){const pend=G&&G.promoteO;if(!pend)return;clearTimeout(pend.tm);G.promoteO=null;
+ const n=PL('o').length;j=(j>=0&&j<n)?j:0;for(let k=j;k>0;k--)swapSlots('o',k,k-1);
+ G.f.o[0]&&(G.f.o[0].fresh=true);G.busy=pend.busy;
+ try{olM('El rival pone al frente a '+CC('o',0).name+'.','Pones al frente a '+CC('o',0).name+'.');}catch(e){}
+ renderBattleField();olSend();pend.cb&&pend.cb();}
+const _osn51=olSnap;olSnap=function(){const s=_osn51.apply(this,arguments);s.prm=!!G.promoteO;return s;};
+const _om51=olMirror;
+olMirror=function(s){const r=_om51.apply(this,arguments);
+ try{if(s.prm&&!s.over){if(!G.promote){G.promote={cb:null};G.busy=false;openPromote();}}
+  else if(G.promote){G.promote=null;const b=document.getElementById('g37promote');if(b)b.classList.remove('show');}}catch(e){}
+ return r;};
+const _cp51=choosePromote;
+choosePromote=function(j){if(!(window.OL&&OL.guestUI))return _cp51.apply(this,arguments);
+ if(!G||!G.promote)return;G.promote=null;const b=document.getElementById('g37promote');if(b)b.classList.remove('show');olGSend({k:'promote',slot:j});};
+
+/* 2) habilidades activas completas para el invitado (Lectura Rápida, Análisis Táctico, Robar, validaciones) */
+function olAbBlock(i){const c=CC('o',i),ab=c&&XD[c.id]&&XD[c.id].ab;if(!ab||!ab.use)return'Sin habilidad usable.';const u=ab.use;
+ if(u==='moveAll'&&(i===0||!AS('o')[i].length))return i===0?'Debe estar en la Banca':'Sin energías que mover';
+ if(u==='strat'){if(i===0)return'Debe estar en la Banca';if(!PL('o').some((_,j)=>j>0&&AS('o')[j].length))return'Sin energías en la banca';}
+ if(u==='peek'&&!battleState.playerDeck.length)return'El mazo rival está vacío';
+ if(u==='g2draw'){if(i!==0)return'Solo funciona en el Puesto Activo';if(!(G.oDeck||[]).length)return'Tu mazo está vacío';return'';}
+ if(u.indexOf('g2')===0)return g2abCond('o',i);
+ return'';}
+olAbility=function(i){const c=CC('o',i),ab=c&&XD[c.id]&&XD[c.id].ab;if(!ab||!ab.use)return olErr('Sin habilidad usable.');
+ const key=c.id+i;if(G.olAbused[key])return olErr('Ya la usaste este turno.');const blk=olAbBlock(i);if(blk)return olErr(blk);
+ const u=ab.use;let t='';
+ if(u==='peek'){const top=battleState.playerDeck.slice(-2).reverse();G.olPeek=top;G.olAbused[key]=1;OL.net.send({t:'peek',cards:top});olM('El otro jugador usa Lectura Rápida.','Lectura Rápida.');return;}
+ if(u==='scan'){const h=battleState.playerHand,ap=h.filter(id=>battleCard(id).type==='Apoyo');
+  const tx='Análisis Táctico: el rival tiene '+h.length+' cartas en mano, '+ap.length+' de Apoyo'+(ap.length?' ('+ap.map(id=>battleCard(id).name).join(', ')+')':'')+'.';
+  G.olAbused[key]=1;OL.net.send({t:'scan',text:tx});olM('El otro jugador usa Análisis Táctico.','Análisis Táctico.');return;}
+ if(u==='g2draw'){ensureOHand().push(drawOpp());t=c.name+' '+ab.n+': roba 1 carta.';}
+ else if(u.indexOf('g2')===0){t=g2useAb('o',i);}
+ else if(u==='moveAll'){AS('o')[0].push(...AS('o')[i].splice(0));t=c.name+': su energía pasa al activo.';}
+ else if(u==='strat'){PL('o').forEach((_,j)=>{if(j>0)AS('o')[0].push(...AS('o')[j].splice(0));});t='Estratega: la energía pasa al activo.';}
+ else if(u==='fort20'||u==='fort10'){const n=u==='fort20'?20:10;G.f.o[i].red=(G.f.o[i].red||0)+n;t=c.name+' recibirá −'+n+' de daño.';}
+ else if(u==='adapt'){const d=addRandomEnergy('o',0);t='Adaptabilidad Instintiva: +1 energía '+d+' al activo.';}
+ else return olErr('Habilidad no disponible.');
+ G.olAbused[key]=1;msg(t);try{resolveKOs(null);}catch(e){}};
+const _oi51=olIntent;
+olIntent=function(m){
+ if(m&&m.k==='promote'){if(G&&G.promoteO)olPromoteDo(Number(m.slot));return;}
+ if(m&&m.k==='peekpick'){if(G&&G.olPeek&&G.olPeek.includes(m.id)){const d=battleState.playerDeck,k=d.lastIndexOf(m.id);if(k>=0){d.splice(k,1);d.unshift(m.id);}G.olPeek=null;
+   try{olM('El otro jugador manda una carta de tu mazo al fondo.','Lectura Rápida: '+battleCard(m.id).name+' va al fondo del mazo rival.');}catch(e){}renderBattleField();olSend();}return;}
+ return _oi51.apply(this,arguments);};
+/* invitado: recibe la lectura / análisis en privado */
+const _ogm51=olGuestMsg;
+olGuestMsg=function(m){
+ if(m&&m.t==='scan'){try{msg(m.text);toast(m.text,3800);}catch(e){}return;}
+ if(m&&m.t==='peek'){try{const el=$('g29sheet');
+   el.innerHTML='<div class="sh-head"><div><h4>Lectura Rápida</h4><div>Estas son las 2 cartas superiores del mazo rival. Elige 1 para mandarla al fondo.</div></div><button class="sh-x" id="g29x">✕</button></div><div style="display:flex;gap:10px;justify-content:center">'+m.cards.map(id=>`<div style="text-align:center"><img src="${battleCard(id).image}" style="width:120px;border-radius:8px"><br><button class="action primary" data-bot="${id}">AL FONDO</button></div>`).join('')+'</div>';
+   el.classList.add('show');$('g29x').onclick=()=>{olGSend({k:'peekpick',id:m.cards[0]});closeSheet();};
+   el.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{olGSend({k:'peekpick',id:b.dataset.bot});closeSheet();});}catch(e){}return;}
+ return _ogm51.apply(this,arguments);};
 
 </script>
 <script>
@@ -2883,6 +2953,105 @@ body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock #g53sur{display
   const _scp=showCardPreview;showCardPreview=function(id){_scp.apply(this,arguments);try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}};
   window.closeCardPreview=close;
  })();
+})();
+
+</script>
+<script>
+/* ===== v0.60 · Tutorial de un solo uso (+200 monedas) ===== */
+(function(){
+ const KEY='lookism_tcg_tutorial_done',REWARD=200;
+ const isDone=()=>{try{return localStorage.getItem(KEY)==='1';}catch(e){return false;}};
+ const ei=d=>{try{return energyIcon(d);}catch(e){return '';}};
+ const doms=['Velocidad','Fuerza','Convicción','Resistencia','Técnica'];
+ const css=document.createElement('style');css.id='tut50css';
+ css.textContent=`
+#tut50{position:fixed;inset:0;z-index:150000;background:rgba(4,8,20,.94);display:none;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}
+#tut50.show{display:flex}
+#tut50 .t-box{width:min(560px,100%);max-height:94dvh;display:flex;flex-direction:column;background:linear-gradient(160deg,#10224a,#0a1430);border:1px solid #4d7ac9aa;border-radius:22px;box-shadow:0 24px 70px #000c;overflow:hidden}
+#tut50 .t-top{display:flex;align-items:center;gap:10px;padding:12px 14px 6px}
+#tut50 .t-dots{flex:1;display:flex;gap:5px;flex-wrap:wrap}
+#tut50 .t-dots i{width:9px;height:9px;border-radius:50%;background:#ffffff30}
+#tut50 .t-dots i.on{background:#ffd86b}#tut50 .t-dots i.cur{background:#5aa8ff;box-shadow:0 0 8px #5aa8ff}
+#tut50 .t-x{width:38px;height:38px;border-radius:50%;border:1px solid #ffffff55;background:#ffffff14;color:#fff;font-size:18px;cursor:pointer}
+#tut50 .t-body{padding:6px 18px 10px;overflow:auto;color:#e8f1ff;font-size:15px;line-height:1.45}
+#tut50 h3{margin:4px 0 8px;font-size:22px;color:#fff}
+#tut50 .t-emo{font-size:44px;line-height:1;margin:2px 0 4px}
+#tut50 ul{margin:8px 0 0;padding-left:20px}#tut50 li{margin:5px 0}
+#tut50 b{color:#ffe08a}
+#tut50 .t-row{display:flex;gap:8px;justify-content:center;margin:10px 0;flex-wrap:wrap}
+#tut50 .t-row .ei{width:38px;height:38px;display:inline-flex}
+#tut50 .t-foot{display:flex;gap:10px;padding:10px 14px 14px}
+#tut50 .t-foot button{flex:1;padding:14px 10px;border-radius:14px;border:1px solid #ffffff44;background:#1a2f5c;color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+#tut50 .t-foot button.pri{background:linear-gradient(180deg,#3d8bff,#1f5fd0);border-color:#9cc4ff}
+#tut50 .t-foot button:disabled{opacity:.4}
+#tut50 .t-opt{display:block;width:100%;text-align:left;margin:8px 0;padding:13px 14px;border-radius:13px;border:1px solid #ffffff3a;background:#172a55;color:#fff;font-size:16px;cursor:pointer}
+#tut50 .t-opt.ok{background:#1f7a4a;border-color:#7dffb0}#tut50 .t-opt.bad{background:#7a2330;border-color:#ff8a9a}
+#tut50 .t-fb{min-height:22px;margin-top:6px;font-size:14px;color:#cfe0ff}
+#tut50 .t-map{display:grid;gap:6px;margin:10px auto;max-width:300px}
+#tut50 .t-map .r{display:flex;gap:6px;justify-content:center}
+#tut50 .t-map .c{flex:1;min-height:30px;border-radius:8px;border:1px dashed #ffffff55;background:#ffffff10;font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px}
+#tut50 .t-map .c.act{background:#2b4f99;border:1px solid #8fb9ff;min-height:46px;font-weight:800}
+#tut50 .t-map .c.hand{background:#4a3a14;border-color:#ffd86b}
+#tut50 .t-map .vs{text-align:center;font-weight:900;color:#ff7b8a;font-size:12px}
+#tut50 .t-reward{text-align:center;padding:10px 0}
+#tut50 .t-reward .big{font-size:56px}#tut50 .t-reward .n{font-size:38px;font-weight:900;color:#ffd86b}
+.tut-mode .soon{background:#ffd86b;color:#3a2a00}
+#tutShop50{display:block;margin:10px auto 0;max-width:420px;width:calc(100% - 28px);padding:13px 16px;border-radius:16px;border:1px solid #ffd86b;background:linear-gradient(90deg,#5a3f00,#a8780b);color:#fff;font-weight:900;font-size:15px;cursor:pointer;box-shadow:0 8px 22px #0007}
+#tutShop50.hidden{display:none}
+.mode-card.m-tut{background:linear-gradient(135deg,#7a5200,#c28a12)}
+`;
+ document.head.appendChild(css);
+ const map=`<div class="t-map"><div class="r"><div class="c">Banca</div><div class="c">Banca</div><div class="c">Banca</div></div><div class="r"><div class="c act">Activo rival</div></div><div class="vs">— VS —</div><div class="r"><div class="c act">Tu activo</div></div><div class="r"><div class="c">Banca</div><div class="c">Banca</div><div class="c">Banca</div></div><div class="r"><div class="c hand">Tu mano: luchadores y Apoyos</div></div></div>`;
+ const steps=[
+  {e:'🎓',t:'¡Bienvenido a LOOKISM TCG!',h:`<p>En este tutorial aprenderás a <b>abrir sobres</b>, <b>conseguir monedas</b>, <b>armar mazos</b>, <b>iniciar un combate</b> y cómo funciona el <b>sistema de combate</b>.</p><p>Al terminar recibirás <b>🪙 ${REWARD} monedas</b>. El tutorial se hace <b>una sola vez</b> y no se puede repetir.</p>`},
+  {e:'🛒',t:'1 · Abrir sobres',h:`<ul><li>Ve a la pestaña <b>🛒 Tienda</b>. Cada sobre cuesta <b>🪙 100 monedas</b> y trae <b>5 cartas</b>.</li><li>Hay sobres de la <b>Primera</b> y de la <b>Segunda Generación</b>.</li><li>Para abrirlo, <b>desliza el dedo por el borde superior</b> del sobre para rasgarlo.</li><li>Después revela las cartas una a una <b>deslizando</b>. Mantén presionado para saltar la animación.</li><li>Las cartas más raras (EX, LEGEND) son difíciles de conseguir, ¡por eso brillan!</li></ul>`},
+  {e:'🪙',t:'2 · Conseguir monedas',h:`<ul><li><b>Recompensa diaria:</b> reclama 🪙 100 monedas cada día en la Tienda.</li><li><b>Combates:</b> ganar una partida da 🪙 60 y perder da 🪙 20.</li><li><b>Modo historia:</b> cada misión da su recompensa <b>una sola vez</b> (25, 50 o 100 monedas según la dificultad).</li><li><b>Este tutorial:</b> 🪙 ${REWARD} monedas.</li></ul>`},
+  {e:'📚',t:'3 · Tu colección',h:`<p>En <b>📚 Colección</b> ves todas las cartas que has conseguido y cuántas copias tienes.</p><ul><li><b>Mantén presionada</b> una carta para verla ampliada.</li><li>Ciérrala con la <b>X</b> que aparece arriba de la carta.</li></ul>`},
+  {e:'🃏',t:'4 · Armar mazos',h:`<p>En <b>🃏 Mazos</b> construyes tu mazo:</p><ul><li>Un mazo tiene exactamente <b>20 cartas</b>.</li><li>Máximo <b>2 copias</b> de cada carta.</li><li>Incluye luchadores <b>Básicos</b> (para empezar a pelear), evoluciones y cartas de <b>Apoyo</b>.</li><li>Elige los <b>dominios</b> de tu mazo: de ellos saldrá la energía que generas cada turno.</li><li>Ponle nombre y pulsa <b>Guardar</b>.</li></ul><div class="t-row">${doms.map(d=>'<span class="ei">'+ei(d)+'</span>').join('')}</div><p style="text-align:center;font-size:13px">Velocidad · Fuerza · Convicción · Resistencia · Técnica</p>`},
+  {e:'⚔️',t:'5 · Iniciar un combate',h:`<ul><li>Entra a <b>⚔️ Combate</b> y elige un modo: <b>Historia</b> (contra la IA, da monedas), <b>Prueba</b> (campo libre) u <b>Online</b> (contra otro jugador).</li><li>Selecciona tu <b>mazo</b>. El juego te pone automáticamente un luchador Básico al azar como <b>activo</b>.</li><li>Pulsa <b>INICIAR PARTIDA</b>.</li><li>En <b>Online</b>: uno crea la sala y comparte el <b>código</b>; el otro lo escribe y elige su mazo. Las reglas son las mismas que en el modo normal.</li></ul>`},
+  {e:'🗺️',t:'6 · El campo de batalla',h:`<p>Cada jugador tiene <b>1 luchador activo</b> (el que pelea) y hasta <b>3 en la banca</b> (de reserva).</p>${map}<p>Gana quien consiga <b>3 Puntos de Respeto</b>. Al noquear a un luchador rival sumas puntos: <b>1</b> normal, <b>2</b> si es <b>EX</b>, <b>3</b> si es <b>LEGEND</b>.</p>`},
+  {e:'🔁',t:'7 · Tu turno',h:`<ul><li><b>Robas 1 carta</b> y <b>generas 1 energía</b> de los dominios de tu mazo.</li><li>Toca la energía y luego al luchador que la recibirá (o arrástrala).</li><li>Puedes <b>colocar Básicos en la banca</b> y <b>evolucionar</b> (una Fase 1 sobre su Básico del mismo nombre, no el mismo turno en que entró).</li><li>Puedes jugar <b>1 carta de Apoyo</b> por turno.</li><li>Puedes <b>retirar</b> a tu activo 1 vez por turno pagando su coste de retirada en energías.</li><li>Las <b>habilidades</b> se usan una vez por turno.</li><li><b>Atacar termina tu turno.</b> O pulsa <b>FINALIZAR TURNO</b>.</li></ul><p style="font-size:13px">El jugador que empieza la partida no genera energía ni ataca en su primer turno.</p>`},
+  {e:'💥',t:'8 · Ataques y debilidades',h:`<ul><li>Cada ataque pide energías: necesitas tener esas energías unidas al luchador activo.</li><li>Las energías incoloras (⭐) se pagan con <b>cualquier</b> tipo.</li><li>Si el rival tiene <b>debilidad</b> a tu dominio, tu ataque hace <b>+20 de daño</b>.</li><li>Los luchadores se noquean al llegar sus PS a 0. Si noquean a tu activo, <b>eliges quién pasa al frente</b> desde tu banca.</li><li>Puedes rendirte con el botón <b>🏳️ RENDIRSE</b>.</li></ul>`},
+  {q:{p:'¿Cuántas cartas tiene un mazo?',o:['10','20','30','40'],a:1,e:'Un mazo tiene exactamente 20 cartas, con máximo 2 copias de cada una.'}},
+  {q:{p:'¿Cuántos Puntos de Respeto necesitas para ganar?',o:['1','2','3','5'],a:2,e:'Ganas al llegar a 3 Puntos de Respeto.'}},
+  {q:{p:'¿Cuántas cartas de Apoyo puedes jugar por turno?',o:['Las que quieras','1','2','Ninguna'],a:1,e:'Solo puedes jugar 1 carta de Apoyo por turno.'}},
+  {final:true}
+ ];
+ let ov=null,i=0,okQ={};
+ function build(){ov=document.createElement('div');ov.id='tut50';document.body.appendChild(ov);}
+ function render(){if(!ov)build();const s=steps[i];
+  const dots=steps.map((_,k)=>'<i class="'+(k<i?'on':k===i?'cur':'')+'"></i>').join('');
+  let body='',foot='';
+  if(s.q){const q=s.q;body='<div class="t-emo">🧠</div><h3>Comprueba lo aprendido</h3><p><b>'+q.p+'</b></p>'+q.o.map((t,k)=>'<button class="t-opt" data-k="'+k+'">'+t+'</button>').join('')+'<div class="t-fb" id="tFb"></div>';
+   foot='<button id="tPrev">Anterior</button><button class="pri" id="tNext" disabled>Siguiente</button>';}
+  else if(s.final){body='<div class="t-reward"><div class="big">🏆</div><h3>¡Tutorial completado!</h3><div class="n">+🪙 '+REWARD+'</div><p>Tu recompensa ya está en tu cuenta. ¡A abrir sobres y a combatir!</p></div>';
+   foot='<button class="pri" id="tClose">Terminar</button>';}
+  else{body='<div class="t-emo">'+s.e+'</div><h3>'+s.t+'</h3>'+s.h;
+   foot=(i>0?'<button id="tPrev">Anterior</button>':'')+'<button class="pri" id="tNext">'+(i===0?'Comenzar':'Siguiente')+'</button>';}
+  ov.innerHTML='<div class="t-box"><div class="t-top"><div class="t-dots">'+dots+'</div>'+(s.final?'':'<button class="t-x" id="tX" aria-label="Salir">✕</button>')+'</div><div class="t-body">'+body+'</div><div class="t-foot">'+foot+'</div></div>';
+  const $$=id=>ov.querySelector('#'+id);
+  if($$('tPrev'))$$('tPrev').onclick=()=>{i--;render();};
+  if($$('tNext'))$$('tNext').onclick=()=>{i++;if(steps[i]&&steps[i].final)claim();render();};
+  if($$('tX'))$$('tX').onclick=()=>{if(confirm('¿Salir del tutorial? Perderás tu avance y podrás empezarlo de nuevo.')){close();}};
+  if($$('tClose'))$$('tClose').onclick=close;
+  if(s.q){const nx=$$('tNext');if(okQ[i])nx.disabled=false;
+   ov.querySelectorAll('.t-opt').forEach(b=>b.onclick=()=>{const k=Number(b.dataset.k);if(k===s.q.a){b.classList.add('ok');$$('tFb').textContent='✔ ¡Correcto! '+s.q.e;okQ[i]=1;nx.disabled=false;try{tone(784,0,.15,.05,'triangle');}catch(e){}}else{b.classList.add('bad');$$('tFb').textContent='✘ Inténtalo de nuevo.';}});}
+  const b=ov.querySelector('.t-body');if(b)b.scrollTop=0;}
+ function claim(){if(isDone())return;try{localStorage.setItem(KEY,'1');}catch(e){}
+  coins+=REWARD;try{save();updateEconomy();}catch(e){}try{[523,659,784,1047].forEach((f,k)=>tone(f,k*.12,.3,.06,'triangle'));}catch(e){}refresh();}
+ function close(){if(ov)ov.classList.remove('show');refresh();}
+ function openTut(){if(isDone())return;i=0;okQ={};if(!ov)build();ov.classList.add('show');render();}
+ /* accesos: tarjeta en Combate y botón en la Tienda */
+ const grid=document.querySelector('#modeView .mode-grid');let card=null;
+ if(grid){card=document.createElement('button');card.className='mode-card m-tut';card.id='modeTut';grid.insertBefore(card,grid.firstChild);card.onclick=openTut;}
+ const cb=document.querySelector('.coinbar');let shop=null;
+ if(cb){shop=document.createElement('button');shop.id='tutShop50';shop.type='button';cb.parentNode.insertBefore(shop,cb.nextSibling);shop.onclick=openTut;}
+ function refresh(){const d=isDone();
+  if(card){card.disabled=d;card.innerHTML='<span class="mi">🎓</span><span class="mt"><b>Tutorial</b><small>'+(d?'Completado · ya recibiste tus 🪙 '+REWARD+' monedas.':'Aprende a jugar y gana 🪙 '+REWARD+' monedas. Solo se puede hacer una vez.')+'</small></span>'+(d?'<i class="soon">✔ LISTO</i>':'<i class="soon">+'+REWARD+' 🪙</i>');}
+  if(shop){shop.classList.toggle('hidden',d);shop.textContent='🎓 HACER EL TUTORIAL · GANA 🪙 '+REWARD;}}
+ refresh();window.lkTutRefresh=refresh;
+ /* por si el progreso llega de la nube después de iniciar sesión */
+ setInterval(refresh,4000);
 })();
 
 </script>
