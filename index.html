@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.60 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.61 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -977,7 +977,7 @@ function heal(s,i,n){if(G.s[s].noHeal)return false;G.d[s][i]=Math.max(0,G.d[s][i
 function attach(s,i,dom){AS(s)[i].push(dom);const c=CC(s,i);if(c&&c.id==='g1-006'&&dom==='Fuerza'&&PL(oth(s)).length){inflict(oth(s),0,calc(s,i,oth(s),0,{d:20}),false);}}
 function addRandomEnergy(s,i){const d=rnd(DOMS);attach(s,i,d);return d;}
 function atkBlock(s,k){const c=CC(s,0);if(!c)return'Sin luchador activo';const x=XD[c.id];if(!x||!x.a||!x.a[k])return'Sin ataque';const atk=x.a[k];
- if(s==='p'&&battleState.round===1)return'No puedes atacar en tu primer turno';
+ 
  const rc=CC(oth(s),0);if(rc&&rc.id==='g1-007'&&c.type==='Básica')return'Autoridad del Rey: los Básicos no pueden atacar';
  if(!canPay(AS(s)[0],atk.c))return'Energía insuficiente';
  if(validTargets(s,atk).length===0)return'Sin objetivos válidos';return'';}
@@ -1094,7 +1094,7 @@ function beginPlayerTurn(first=false){battleState.current='player';G.t=newT();G.
   let extra='';if(has('p','g1-002')){const d=rnd(DOMS);battleState.playerEnergyPool.push(d);extra+=' Talento Incomparable: +1 energía '+d+'.';}
   if(CC('p',0)&&CC('p',0).id==='g1-036'){attach('p',0,'Velocidad');inflict('p',0,10,true);extra+=' Flujo de Velocidad: +1 Velocidad al activo.';}
   renderEnergyPool();msg('Ronda '+battleState.round+' · Tu turno: robaste 1 carta y generaste energía.'+extra);}
- else{battleState.round=1;battleState.turn=1;drawCards(1);msg('Ronda 1 · Tu primer turno: robaste 1 carta. No generas energía ni puedes atacar; coloca Básicos y prepara tu banca.');}
+ else{battleState.round=1;battleState.turn=1;drawCards(1);msg('Ronda 1 · Tu primer turno: robaste 1 carta. No generas energía; coloca Básicos y prepara tu banca.');}
  renderBattleField();updateTurnLabel();resolveKOs(null);}
 function endOfTurn(s,cb){ // efectos de fin de turno de s
  const o=oth(s);
@@ -1723,7 +1723,7 @@ const _g2c=$('g29cancel');if(_g2c){const oc=_g2c.onclick;_g2c.onclick=function()
 })();
 /* primer jugador: roba 1 carta extra en su primer turno (compensa que el rival ataca antes con energía) */
 const _bpt40=beginPlayerTurn;
-beginPlayerTurn=function(first){const r=_bpt40.apply(this,arguments);if(first){drawCards(1);renderBattleField();msg('Ronda 1 · Tu primer turno: robaste 2 cartas (1 extra por ser el primero). No generas energía ni puedes atacar; coloca Básicos y prepara tu banca.');}return r;};
+beginPlayerTurn=function(first){const r=_bpt40.apply(this,arguments);if(first){drawCards(1);renderBattleField();msg('Ronda 1 · Tu primer turno: robaste 2 cartas (1 extra por ser el primero). No generas energía; coloca Básicos y prepara tu banca.');}return r;};
 /* ===== v0.41 · mazos predeterminados del rival, evoluciones y combos ===== */
 const AI_DECKS=[
  {id:'hostel',n:'Hostel',d:'Técnica y Resistencia: Eli Jang evoluciona a Bestia, Olly y Warren protegen.',start:['g2-028','g2-031','g2-030','g2-027'],deck:['g2-029','g2-029','g2-028','g2-034','g2-035','g2-036','g2-032','g2-033','g2-037','g2-064','g2-069','g2-070','g2-062','g1-038']},
@@ -1880,7 +1880,7 @@ runOpponentTurn=function(){
     const a0=CC('o',0),a0n=a0&&a0.id;aiRetreat();const fighter=CC('o',0);
     if(!fighter){G.busy=false;endOppFlow();return;}
     const go=()=>{if(G!==game||G.over)return;
-     if(firstTurn){ai41Banner({kicker:'RIVAL',title:'No puede atacar',sub:'Es su primer turno de la partida',ids:[fighter.id],cls:'turn'});setTimeout(()=>{ai41Hide();if(G===game&&!G.over){msg('El rival no ataca en su primer turno.');G.busy=false;endOppFlow();}},aiW(1500));return;}
+     
      const attacks=(XD[fighter.id]&&XD[fighter.id].a)||[];const ch=aiChooseAttack(fighter,attacks);const best=ch.k,bt=ch.t;
      if(best>=0){const at=attacks[best];
       ai41Banner({kicker:'ATAQUE',title:fighter.name+' usa '+at.n,sub:(at.d?at.d+' de daño · ':'')+(at.t||''),ids:[fighter.id],cls:'atk'});
@@ -1899,7 +1899,7 @@ beginPlayerTurn=function(first){
   if(heads){const r=_bpt41.apply(this,arguments);setTimeout(()=>{try{toast('🪙 Cara: empiezas tú. No generas energía ni atacas este turno.',3200);}catch(e){}},1800);return r;}
   battleState.current='opponent';battleState.round=1;battleState.turn=1;G.t=newT();G.busy=true;G.oFirst=true;G.hunt.p=false;
   renderBattleField();updateTurnLabel();const game=G;
-  setTimeout(()=>{msg('Salió cruz: empieza el rival. Él no genera energía ni ataca en su primer turno; tú robarás y recibirás energía en tu turno.');},60);
+  setTimeout(()=>{msg('Salió cruz: empieza el rival. Él no genera energía en su primer turno; tú robarás y recibirás energía en tu turno.');},60);
   setTimeout(()=>{try{toast('🪙 Cruz: empieza el rival.',2600);}catch(e){}},1800);
   setTimeout(()=>{if(G===game&&!G.over)runOpponentTurn();},aiW(3200));return;}
  const r=_bpt41.apply(this,arguments);return r;};
@@ -2029,7 +2029,7 @@ const _lp43=logPush;logPush=function(t){if(OL.inGame&&G){(G.olLog=G.olLog||[]).p
 function olF(s){return PL(s).map((id,i)=>({id,hp:curHp(s,i),mx:maxHp(s,i),en:AS(s)[i].slice(),f:G.f[s][i]||{}}));}
 function olSnap(){const myT=!!G.remote&&battleState.current==='opponent'&&!G.over;
  return{t:'snap',round:battleState.round,myTurn:myT,pts:{me:G.pts.o,opp:G.pts.p},me:{f:olF('o'),hand:G.oHand||[],deck:(G.oDeck||[]).length},opp:{f:olF('p'),hand:battleState.playerHand.length,deck:battleState.playerDeck.length},
-  en:G.olEn||null,sup:!!G.t.support,ret:!!G.t.retreat,noAtk:!!G.oFirst&&G.aiTurns===1,noEvo:G.aiTurns===1,log:(G.olLog||[]).filter(x=>x.t.indexOf('Salió')<0&&x.t.indexOf('Partida')<0).slice(-6).map(x=>({n:x.n,t:x.g?x.g:(x.o?x.t.replace(/\bEl rival\b/g,'Tú').replace(/\bel rival\b/g,'ti'):'Anfitrión: '+x.t.replace(/\bTú\b/g,'El rival').replace(/\bTu\b/g,'Su').replace(/\btu\b/g,'su').replace(/\bTe\b/g,'Le'))})),over:G.over?(G.olRes||null):null,free:!!G.t.free};}
+  en:G.olEn||null,sup:!!G.t.support,ret:!!G.t.retreat,noAtk:false,noEvo:false,log:(G.olLog||[]).filter(x=>x.t.indexOf('Salió')<0&&x.t.indexOf('Partida')<0).slice(-6).map(x=>({n:x.n,t:x.g?x.g:(x.o?x.t.replace(/\bEl rival\b/g,'Tú').replace(/\bel rival\b/g,'ti'):'Anfitrión: '+x.t.replace(/\bTú\b/g,'El rival').replace(/\bTu\b/g,'Su').replace(/\btu\b/g,'su').replace(/\bTe\b/g,'Le'))})),over:G.over?(G.olRes||null):null,free:!!G.t.free};}
 function olSend(){if(!OL.net||!OL.inGame||!G||!battleState.started)return;try{OL.net.send(olSnap());}catch(e){}}
 function olSched(){if(OL.role==='host'&&OL.inGame&&OL.net){clearTimeout(OL.tm);OL.tm=setTimeout(olSend,70);}}
 const _rbf43=renderBattleField;renderBattleField=function(){const r=_rbf43.apply(this,arguments);olSched();return r;};
@@ -2051,14 +2051,14 @@ function olIntent(m){if(!G||G.over||!G.remote||battleState.current!=='opponent')
  if(k==='end'){olEndRemote();return;}
  if(k==='bench'){const id=h[m.h],c=battleCard(id);if(!c||c.type==='Apoyo'||STAGE[c.type]!==0)return olErr('Solo Básicos o EX.');if(PL('o').length>=4)return olErr('La banca está llena.');
   h.splice(m.h,1);PL('o').push(id);const n=PL('o').length-1;AS('o')[n]=[];G.d.o[n]=0;G.f.o[n]={};G.e.o[n]=battleState.round;olM('El otro jugador coloca a '+c.name+' en la banca.',c.name+' entra a tu banca.');}
- else if(k==='evo'){const id=h[m.h],c=battleCard(id);if(!c||c.type==='Apoyo'||!(STAGE[c.type]>0))return olErr('Esa carta no evoluciona.');if(G.aiTurns===1)return olErr('No puedes evolucionar en tu primer turno.');if(!g2aiCanEvo(c,m.slot))return olErr('No puede evolucionar ese luchador ahora.');
+ else if(k==='evo'){const id=h[m.h],c=battleCard(id);if(!c||c.type==='Apoyo'||!(STAGE[c.type]>0))return olErr('Esa carta no evoluciona.');if(!g2aiCanEvo(c,m.slot))return olErr('No puede evolucionar ese luchador ahora.');
   const before=CC('o',m.slot).name;h.splice(m.h,1);PL('o')[m.slot]=id;G.e.o[m.slot]=battleState.round;try{playEX();}catch(e){}olM('El otro jugador evoluciona a '+before+' → '+c.name+'.','Evolucionas a '+before+' → '+c.name+'.');}
  else if(k==='attach'){if(!G.olEn||!PL('o')[m.slot])return olErr('No tienes energía disponible.');attach('o',m.slot,G.olEn);olM('El otro jugador une 1 energía '+G.olEn+' a '+CC('o',m.slot).name+'.','Unes 1 energía '+G.olEn+' a '+CC('o',m.slot).name+'.');G.olEn=null;}
  else if(k==='retreat'){const a=CC('o',0);if(!a||!PL('o')[m.slot]||m.slot<1)return olErr('Retirada no válida.');if(G.t.retreat)return olErr('Ya te retiraste este turno.');if(G.s.o.noRetreat)return olErr('No puedes retirarte este turno.');
   const cost=G.t.free?0:(XD[a.id].r||0);if(AS('o')[0].length<cost)return olErr('Faltan energías.');for(let n=0;n<cost;n++)AS('o')[0].pop();swapSlots('o',0,m.slot);G.f.o[0].fresh=true;G.t.retreat=true;olM('El otro jugador retira a '+a.name+'. Al frente: '+CC('o',0).name+'.','Retiras a '+a.name+'. Al frente: '+CC('o',0).name+'.');}
  else if(k==='sup'){olSupport(h,m);}
  else if(k==='ability'){olAbility(m.slot);}
- else if(k==='attack'){if(G.oFirst&&G.aiTurns===1)return olErr('No puedes atacar en tu primer turno.');const b=atkBlock('o',m.a);if(b)return olErr(b);const at=XD[CC('o',0).id].a[m.a];
+ else if(k==='attack'){const b=atkBlock('o',m.a);if(b)return olErr(b);const at=XD[CC('o',0).id].a[m.a];
   olM('El otro jugador ataca con '+at.n+'.','Atacas con '+at.n+'.');G.remote=false;G.olEn=null;G.busy=false;renderBattleField();doAttack('o',m.a,m.tgt);return;}
  }catch(e){console.warn('olIntent',e);olErr('Error: '+e.message);}
  renderBattleField();olSend();}
@@ -2214,7 +2214,7 @@ const _rbf44=renderBattleField;
 renderBattleField=function(){const r=_rbf44.apply(this,arguments);try{if(window.OL&&((OL.role==='host'&&OL.inGame)||OL.guestUI)&&G){const e=document.getElementById('olTurnTag');if(e){const mine=battleState.current==='player'&&!G.over;e.className='ol-turn '+(mine?'on':'wait');e.textContent=G.over?'Partida terminada':mine?'🟢 TU TURNO':'⏳ Esperando al otro jugador…';}}}catch(e){}return r;};
 
 /* ---- v0.47: sincronía visible, latido y versión ---- */
-const OL_VER='0.60';
+const OL_VER='0.61';
 OL.seq=0;
 const _olSnap45=olSnap;
 olSnap=function(){const s=_olSnap45();s.v=OL_VER;s.seq=++OL.seq;s.hr=battleState.round;return s;};
@@ -3010,7 +3010,7 @@ body.battle-mode.battle-fullscreen:not(.battle-started) #g53dock #g53sur{display
   {e:'🃏',t:'4 · Armar mazos',h:`<p>En <b>🃏 Mazos</b> construyes tu mazo:</p><ul><li>Un mazo tiene exactamente <b>20 cartas</b>.</li><li>Máximo <b>2 copias</b> de cada carta.</li><li>Incluye luchadores <b>Básicos</b> (para empezar a pelear), evoluciones y cartas de <b>Apoyo</b>.</li><li>Elige los <b>dominios</b> de tu mazo: de ellos saldrá la energía que generas cada turno.</li><li>Ponle nombre y pulsa <b>Guardar</b>.</li></ul><div class="t-row">${doms.map(d=>'<span class="ei">'+ei(d)+'</span>').join('')}</div><p style="text-align:center;font-size:13px">Velocidad · Fuerza · Convicción · Resistencia · Técnica</p>`},
   {e:'⚔️',t:'5 · Iniciar un combate',h:`<ul><li>Entra a <b>⚔️ Combate</b> y elige un modo: <b>Historia</b> (contra la IA, da monedas), <b>Prueba</b> (campo libre) u <b>Online</b> (contra otro jugador).</li><li>Selecciona tu <b>mazo</b>. El juego te pone automáticamente un luchador Básico al azar como <b>activo</b>.</li><li>Pulsa <b>INICIAR PARTIDA</b>.</li><li>En <b>Online</b>: uno crea la sala y comparte el <b>código</b>; el otro lo escribe y elige su mazo. Las reglas son las mismas que en el modo normal.</li></ul>`},
   {e:'🗺️',t:'6 · El campo de batalla',h:`<p>Cada jugador tiene <b>1 luchador activo</b> (el que pelea) y hasta <b>3 en la banca</b> (de reserva).</p>${map}<p>Gana quien consiga <b>3 Puntos de Respeto</b>. Al noquear a un luchador rival sumas puntos: <b>1</b> normal, <b>2</b> si es <b>EX</b>, <b>3</b> si es <b>LEGEND</b>.</p>`},
-  {e:'🔁',t:'7 · Tu turno',h:`<ul><li><b>Robas 1 carta</b> y <b>generas 1 energía</b> de los dominios de tu mazo.</li><li>Toca la energía y luego al luchador que la recibirá (o arrástrala).</li><li>Puedes <b>colocar Básicos en la banca</b> y <b>evolucionar</b> (una Fase 1 sobre su Básico del mismo nombre, no el mismo turno en que entró).</li><li>Puedes jugar <b>1 carta de Apoyo</b> por turno.</li><li>Puedes <b>retirar</b> a tu activo 1 vez por turno pagando su coste de retirada en energías.</li><li>Las <b>habilidades</b> se usan una vez por turno.</li><li><b>Atacar termina tu turno.</b> O pulsa <b>FINALIZAR TURNO</b>.</li></ul><p style="font-size:13px">El jugador que empieza la partida no genera energía ni ataca en su primer turno.</p>`},
+  {e:'🔁',t:'7 · Tu turno',h:`<ul><li><b>Robas 1 carta</b> y <b>generas 1 energía</b> de los dominios de tu mazo.</li><li>Toca la energía y luego al luchador que la recibirá (o arrástrala).</li><li>Puedes <b>colocar Básicos en la banca</b> y <b>evolucionar</b> (una Fase 1 sobre su Básico del mismo nombre, no el mismo turno en que entró).</li><li>Puedes jugar <b>1 carta de Apoyo</b> por turno.</li><li>Puedes <b>retirar</b> a tu activo 1 vez por turno pagando su coste de retirada en energías.</li><li>Las <b>habilidades</b> se usan una vez por turno.</li><li><b>Atacar termina tu turno.</b> O pulsa <b>FINALIZAR TURNO</b>.</li></ul><p style="font-size:13px">El jugador que empieza la partida no genera energía en su primer turno.</p>`},
   {e:'💥',t:'8 · Ataques y debilidades',h:`<ul><li>Cada ataque pide energías: necesitas tener esas energías unidas al luchador activo.</li><li>Las energías incoloras (⭐) se pagan con <b>cualquier</b> tipo.</li><li>Si el rival tiene <b>debilidad</b> a tu dominio, tu ataque hace <b>+20 de daño</b>.</li><li>Los luchadores se noquean al llegar sus PS a 0. Si noquean a tu activo, <b>eliges quién pasa al frente</b> desde tu banca.</li><li>Puedes rendirte con el botón <b>🏳️ RENDIRSE</b>.</li></ul>`},
   {q:{p:'¿Cuántas cartas tiene un mazo?',o:['10','20','30','40'],a:1,e:'Un mazo tiene exactamente 20 cartas, con máximo 2 copias de cada una.'}},
   {q:{p:'¿Cuántos Puntos de Respeto necesitas para ganar?',o:['1','2','3','5'],a:2,e:'Ganas al llegar a 3 Puntos de Respeto.'}},
