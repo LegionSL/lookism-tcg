@@ -583,7 +583,7 @@ body.battle-started #g35logbtn{display:block}
  <div class="battle-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="battleBack" class="action">VOLVER A MAZOS</button><button id="startTestBattle" class="action primary">⚔️ INICIAR PARTIDA</button><button id="g29atk" class="action primary">⚔️ ATACAR</button><button id="endPlayerTurn" class="action primary" style="display:none">FINALIZAR TURNO</button></div>
  <p id="battleMessage" class="battle-note" style="display:block;text-align:center">Prepara tu luchador activo, tu banca y el rival para iniciar la prueba visual.</p>
 </section>
-<div class="foot">Prototipo 0.61 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
+<div class="foot">Prototipo 0.62 · Tablero visual + motor de combate · Constructor de mazos · Expansión 01: Primera Generación (41 cartas) · Expansión 02: Segunda Generación (72 cartas).</div><div id="g35status"></div>
 </main>
 
 <button type="button" id="battleMaximizeFloat" aria-label="Maximizar campo de batalla">⛶ MAXIMIZAR CAMPO</button>
@@ -2214,7 +2214,7 @@ const _rbf44=renderBattleField;
 renderBattleField=function(){const r=_rbf44.apply(this,arguments);try{if(window.OL&&((OL.role==='host'&&OL.inGame)||OL.guestUI)&&G){const e=document.getElementById('olTurnTag');if(e){const mine=battleState.current==='player'&&!G.over;e.className='ol-turn '+(mine?'on':'wait');e.textContent=G.over?'Partida terminada':mine?'🟢 TU TURNO':'⏳ Esperando al otro jugador…';}}}catch(e){}return r;};
 
 /* ---- v0.47: sincronía visible, latido y versión ---- */
-const OL_VER='0.61';
+const OL_VER='0.62';
 OL.seq=0;
 const _olSnap45=olSnap;
 olSnap=function(){const s=_olSnap45();s.v=OL_VER;s.seq=++OL.seq;s.hr=battleState.round;return s;};
@@ -2417,7 +2417,7 @@ resolveKOs=function(cb){
   renderBattleField();olSend();
   pend.tm=setTimeout(()=>olPromoteDo(0),25000);});};
 function olPromoteDo(j){const pend=G&&G.promoteO;if(!pend)return;clearTimeout(pend.tm);G.promoteO=null;
- const n=PL('o').length;j=(j>=0&&j<n)?j:0;for(let k=j;k>0;k--)swapSlots('o',k,k-1);
+ const n=PL('o').length;j=(j>=0&&j<n)?j:0;if(pend.ex!=null&&j===pend.ex)j=0;for(let k=j;k>0;k--)swapSlots('o',k,k-1);
  G.f.o[0]&&(G.f.o[0].fresh=true);G.busy=pend.busy;
  try{olM('El rival pone al frente a '+CC('o',0).name+'.','Pones al frente a '+CC('o',0).name+'.');}catch(e){}
  renderBattleField();olSend();pend.cb&&pend.cb();}
@@ -2469,6 +2469,43 @@ olGuestMsg=function(m){
    el.classList.add('show');$('g29x').onclick=()=>{olGSend({k:'peekpick',id:m.cards[0]});closeSheet();};
    el.querySelectorAll('[data-bot]').forEach(b=>b.onclick=()=>{olGSend({k:'peekpick',id:b.dataset.bot});closeSheet();});}catch(e){}return;}
  return _ogm51.apply(this,arguments);};
+
+/* 3) "Mueve al activo rival a la banca. El rival elige al nuevo activo" (G1-037): elige el RIVAL (humano) */
+const _ss51=swapSlots;
+swapSlots=function(s,a,b){if(G&&G.ghostDefer&&G.ghostDefer===s&&a===0){G.ghostSkip=true;return;}return _ss51.apply(this,arguments);};
+function olGhostUI(box,ex,txt){if(!box)return;const h=box.querySelector('.g37ph b');if(h)h.textContent=txt;
+ const bt=box.querySelector('.g37pc[data-i="'+ex+'"]');if(bt)bt.remove();}
+function olGhostArrange(s){const n=PL(s).length;for(let k=0;k<n-1;k++)_ss51(s,k,k+1);}   /* el activo viejo queda al final de la banca, no elegible */
+const _psc51=playSupportCard;
+playSupportCard=function(idx,c){
+ if(!olHost()||!(XD[c.id]&&XD[c.id].s==='ghost')||PL('o').length<2)return _psc51.apply(this,arguments);
+ G.ghostDefer='o';G.ghostSkip=false;const b=G.t.support;let r;try{r=_psc51.apply(this,arguments);}finally{G.ghostDefer=null;}
+ if(!b&&G.t.support&&G.ghostSkip){G.ghostSkip=false;const n=PL('o').length;olGhostArrange('o');
+  const pend={cb:null,busy:G.busy,ex:n-1};G.promoteO=pend;G.busy=true;
+  try{msg('El activo rival pasa a la banca. Esperando a que el rival elija al nuevo activo…');toast('Esperando al rival…',2200);}catch(e){}
+  renderBattleField();olSend();pend.tm=setTimeout(()=>olPromoteDo(0),25000);}
+ return r;};
+const _oi52=olIntent;
+olIntent=function(m){
+ if(G&&G.promote&&m&&m.k!=='surrender')return olErr('Esperando a que elijas al nuevo activo rival…'.replace('elijas','elija el anfitrión'));
+ if(!olHost()||!m||m.k!=='sup')return _oi52.apply(this,arguments);
+ let isG=false;try{const id=ensureOHand()[m.h];isG=!!(id&&XD[id]&&XD[id].s==='ghost')&&PL('p').length>=2;}catch(e){}
+ if(!isG)return _oi52.apply(this,arguments);
+ G.ghostDefer='p';G.ghostSkip=false;const b=G.t.support;let r;try{r=_oi52.apply(this,arguments);}finally{G.ghostDefer=null;}
+ if(!b&&G.t.support&&G.ghostSkip){G.ghostSkip=false;const n=PL('p').length;olGhostArrange('p');
+  G.promote={cb:null};try{msg('¡El rival movió tu luchador activo a la banca! Elige al nuevo activo.');}catch(e){}
+  renderBattleField();openPromote();olGhostUI(document.getElementById('g37promote'),n-1,'¡El rival movió tu activo a la banca!');olSend();}
+ return r;};
+const _cp52=choosePromote;
+choosePromote=function(j){const was=!!(G&&G.promote);const r=_cp52.apply(this,arguments);if(was&&olHost()){try{olSend();}catch(e){}}return r;};
+/* el indicador de "elección pendiente" y el jugador excluido viajan en la instantánea */
+const _osn52=olSnap;olSnap=function(){const s=_osn52.apply(this,arguments);s.prmx=(G.promoteO&&G.promoteO.ex!=null)?G.promoteO.ex:null;s.hprm=!!G.promote;return s;};
+const _om52=olMirror;
+olMirror=function(s){const r=_om52.apply(this,arguments);
+ try{if(s.prm&&s.prmx!=null&&G.promote){const box=document.getElementById('g37promote');if(box&&!box.dataset.gx){box.dataset.gx='1';olGhostUI(box,s.prmx,'¡El rival movió tu activo a la banca!');}}
+  if(!s.prm){const box=document.getElementById('g37promote');if(box)delete box.dataset.gx;}
+  if(s.hprm&&!s.over&&!s.prm)toast('Esperando a que el rival elija…',1500);}catch(e){}
+ return r;};
 
 </script>
 <script>
